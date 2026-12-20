@@ -9,9 +9,12 @@ export interface CatalogEntry {
   readonly path: string;
   readonly title: string;
   readonly author?: string;
+  readonly authors: readonly string[];
   /** Readable translator/edition qualifier from a 3-segment path, when present. */
   readonly qualifier?: string;
 }
+
+const PLACEHOLDER_CLASSES = ["not-pd", "in-progress", "wanted"] as const;
 
 const cleanText = (value: string): string => value.replace(/\s+/g, " ").trim();
 
@@ -20,8 +23,9 @@ function formatSlugQualifier(path: string): string | undefined {
   if (segments.length < 3) return undefined;
   const qualifierSegments = segments.slice(2);
   return qualifierSegments
-    .map((segment) =>
-      segment
+    .flatMap((segment) => segment.split("_").filter(Boolean))
+    .map((person) =>
+      person
         .split("-")
         .filter(Boolean)
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -41,6 +45,13 @@ export function parseSearchHtml(html: string, origin: string): CatalogEntry[] {
 
   $('ol.ebooks-list li[typeof="schema:Book"]').each((_, element) => {
     const item = $(element);
+    if (
+      PLACEHOLDER_CLASSES.some((cls) => item.hasClass(cls)) ||
+      item.find(".placeholder-cover").length > 0
+    ) {
+      return;
+    }
+
     const rawHref =
       item.attr("about") ??
       item.find('a[property="schema:url"]').first().attr("href") ??
@@ -73,6 +84,7 @@ export function parseSearchHtml(html: string, origin: string): CatalogEntry[] {
       path: resolved.pathname,
       title,
       author: authors.length > 0 ? authors.join(", ") : undefined,
+      authors,
       qualifier: formatSlugQualifier(resolved.pathname),
     });
   });

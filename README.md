@@ -4,7 +4,7 @@ Standalone [BookOrbit](https://github.com/bookorbit/bookorbit) indexer plugin fo
 
 ## Features
 
-- Searches Standard Ebooks by relevance (`https://standardebooks.org/ebooks?query=...&sort=relevance`) with an automatic title-only fallback if a `title + author` query has no hits.
+- Searches Standard Ebooks by relevance (`https://standardebooks.org/ebooks?query=...&sort=relevance`) with a title-only fallback for author spelling/initial mismatches, filtering out undownloadable placeholder listings (`not-pd` / `in-progress` / `wanted`) and unrelated full-text/anthology hits that don't match the requested title and author.
 - Configurable **Preferred formats** list in BookOrbit's indexer settings, returned in your chosen preference order:
   - `epub` — Compatible EPUB (`*.epub`)
   - `kepub` — Kobo KEPUB (`*.kepub.epub`)

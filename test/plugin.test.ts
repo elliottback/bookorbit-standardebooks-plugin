@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import plugin from "../src/index.js";
 import {
+  filterMatchingEntries,
+  matchesAuthor,
+  matchesTitle,
+} from "../src/matcher.js";
+import {
   parseBookDownloadUrl,
   parseMetaRefreshUrl,
   parseSearchHtml,
@@ -126,6 +131,79 @@ const SEARCH_MULTI_HTML = `<html xmlns="http://www.w3.org/1999/xhtml">
     <li typeof="schema:Book" about="/honeypot">
       <p><a href="/honeypot" property="schema:url"><span property="schema:name">Trap</span></a></p>
     </li>
+    <li typeof="schema:Book" about="/ebooks/margaret-atwood/the-handmaids-tale" class="ribbon not-pd">
+      <div class="thumbnail-container"><a href="/ebooks/margaret-atwood/the-handmaids-tale" property="schema:url"><div class="placeholder-cover"></div></a></div>
+      <p><a href="/ebooks/margaret-atwood/the-handmaids-tale" property="schema:url"><span property="schema:name">The Handmaid’s Tale</span></a></p>
+      <p class="author"><span property="schema:name">Margaret Atwood</span></p>
+    </li>
+    <li typeof="schema:Book" about="/ebooks/jane-austen/persuasion" class="ribbon in-progress">
+      <p><a href="/ebooks/jane-austen/persuasion" property="schema:url"><span property="schema:name">Persuasion</span></a></p>
+      <p class="author"><span property="schema:name">Jane Austen</span></p>
+    </li>
+    <li typeof="schema:Book" about="/ebooks/author/wanted-book" class="ribbon wanted">
+      <p><a href="/ebooks/author/wanted-book" property="schema:url"><span property="schema:name">Wanted Book</span></a></p>
+      <p class="author"><span property="schema:name">Some Author</span></p>
+    </li>
+  </ol>
+</body>
+</html>`;
+
+const SEARCH_POETRY_NOISE_HTML = `<html xmlns="http://www.w3.org/1999/xhtml">
+<body>
+  <ol class="ebooks-list grid">
+    <li typeof="schema:Book" about="/ebooks/john-donne/poetry">
+      <p><a href="/ebooks/john-donne/poetry" property="schema:url"><span property="schema:name">Poetry</span></a></p>
+      <p class="author"><span property="schema:name">John Donne</span></p>
+    </li>
+    <li typeof="schema:Book" about="/ebooks/george-macdonald/poetry">
+      <p><a href="/ebooks/george-macdonald/poetry" property="schema:url"><span property="schema:name">Poetry</span></a></p>
+      <p class="author"><span property="schema:name">George MacDonald</span></p>
+    </li>
+  </ol>
+</body>
+</html>`;
+
+const SEARCH_CRIME_FALLBACK_HTML = `<html xmlns="http://www.w3.org/1999/xhtml">
+<body>
+  <ol class="ebooks-list grid">
+    <li typeof="schema:Book" about="/ebooks/kahlil-gibran/the-prophet">
+      <p><a href="/ebooks/kahlil-gibran/the-prophet" property="schema:url"><span property="schema:name">The Prophet</span></a></p>
+      <p class="author"><span property="schema:name">Kahlil Gibran</span></p>
+    </li>
+    <li typeof="schema:Book" about="/ebooks/fyodor-dostoevsky/crime-and-punishment/constance-garnett">
+      <p><a href="/ebooks/fyodor-dostoevsky/crime-and-punishment/constance-garnett" property="schema:url"><span property="schema:name">Crime and Punishment</span></a></p>
+      <p class="author"><span property="schema:name">Fyodor Dostoevsky</span></p>
+    </li>
+  </ol>
+</body>
+</html>`;
+
+const SEARCH_SHERLOCK_HTML = `<html xmlns="http://www.w3.org/1999/xhtml">
+<body>
+  <ol class="ebooks-list grid">
+    <li typeof="schema:Book" about="/ebooks/arthur-conan-doyle/the-adventures-of-sherlock-holmes">
+      <p><a href="/ebooks/arthur-conan-doyle/the-adventures-of-sherlock-holmes" property="schema:url"><span property="schema:name">The Adventures of Sherlock Holmes</span></a></p>
+      <p class="author"><span property="schema:name">Arthur Conan Doyle</span></p>
+    </li>
+    <li typeof="schema:Book" about="/ebooks/arthur-conan-doyle/the-casebook-of-sherlock-holmes">
+      <p><a href="/ebooks/arthur-conan-doyle/the-casebook-of-sherlock-holmes" property="schema:url"><span property="schema:name">The Casebook of Sherlock Holmes</span></a></p>
+      <p class="author"><span property="schema:name">Arthur Conan Doyle</span></p>
+    </li>
+    <li typeof="schema:Book" about="/ebooks/arthur-conan-doyle/his-last-bow">
+      <p><a href="/ebooks/arthur-conan-doyle/his-last-bow" property="schema:url"><span property="schema:name">His Last Bow</span></a></p>
+      <p class="author"><span property="schema:name">Arthur Conan Doyle</span></p>
+    </li>
+  </ol>
+</body>
+</html>`;
+
+const SEARCH_POE_OMNIBUS_HTML = `<html xmlns="http://www.w3.org/1999/xhtml">
+<body>
+  <ol class="ebooks-list grid">
+    <li typeof="schema:Book" about="/ebooks/edgar-allan-poe/poetry">
+      <p><a href="/ebooks/edgar-allan-poe/poetry" property="schema:url"><span property="schema:name">Poetry</span></a></p>
+      <p class="author"><span property="schema:name">Edgar Allan Poe</span></p>
+    </li>
   </ol>
 </body>
 </html>`;
@@ -171,7 +249,7 @@ const THANK_YOU_HTML = `<?xml version="1.0" encoding="utf-8"?>
 </html>`;
 
 describe("Standard Ebooks parser", () => {
-  it("parses search results, multi-author entries, and qualifiers while skipping honeypot and cross-origin links", () => {
+  it("parses search results, multi-author entries, and qualifiers while skipping honeypot, cross-origin, and placeholder entries", () => {
     const entries = parseSearchHtml(
       SEARCH_MULTI_HTML,
       "https://standardebooks.org",
@@ -181,12 +259,14 @@ describe("Standard Ebooks parser", () => {
         path: "/ebooks/homer/the-odyssey/william-cullen-bryant",
         title: "The Odyssey",
         author: "Homer",
+        authors: ["Homer"],
         qualifier: "William Cullen Bryant",
       },
       {
         path: "/ebooks/karl-marx_friedrich-engels/the-communist-manifesto/samuel-moore",
         title: "The Communist Manifesto",
         author: "Karl Marx, Friedrich Engels",
+        authors: ["Karl Marx", "Friedrich Engels"],
         qualifier: "Samuel Moore",
       },
     ]);
@@ -275,12 +355,18 @@ describe("Standard Ebooks plugin", () => {
     assert.match(calls[0], /sort=relevance/);
     assert.equal(results.length, 2);
     assert.equal(results[0].format, "epub");
-    assert.equal(results[0].title, "Mehalah · Standard Ebooks (EPUB)");
+    assert.equal(
+      results[0].title,
+      "Mehalah — Sabine Baring-Gould · Standard Ebooks (EPUB)",
+    );
     assert.equal(results[0].bookTitle, "Mehalah");
     assert.equal(results[0].author, "Sabine Baring-Gould");
     assert.equal(results[0].language, "en");
     assert.equal(results[1].format, "kepub");
-    assert.equal(results[1].title, "Mehalah · Standard Ebooks (KEPUB)");
+    assert.equal(
+      results[1].title,
+      "Mehalah — Sabine Baring-Gould · Standard Ebooks (KEPUB)",
+    );
   });
 
   it("respects custom format preference order, deduplication, and limit", async () => {
@@ -306,15 +392,15 @@ describe("Standard Ebooks plugin", () => {
       results.map((r) => [r.title, r.format]),
       [
         [
-          "The Odyssey (William Cullen Bryant) · Standard Ebooks (KEPUB)",
+          "The Odyssey (William Cullen Bryant) — Homer · Standard Ebooks (KEPUB)",
           "kepub",
         ],
         [
-          "The Odyssey (William Cullen Bryant) · Standard Ebooks (Advanced EPUB)",
+          "The Odyssey (William Cullen Bryant) — Homer · Standard Ebooks (Advanced EPUB)",
           "epub",
         ],
         [
-          "The Odyssey (William Cullen Bryant) · Standard Ebooks (AZW3)",
+          "The Odyssey (William Cullen Bryant) — Homer · Standard Ebooks (AZW3)",
           "azw3",
         ],
       ],
@@ -340,6 +426,103 @@ describe("Standard Ebooks plugin", () => {
     assert.match(calls[1], /query=Mehalah&/);
     assert.equal(results.length, 1);
     assert.equal(results[0].format, "kepub");
+  });
+
+  it("drops unrelated full-text and anthology fallback hits for non-catalog modern books", async () => {
+    const { host, calls } = makeHost((url) => {
+      if (url.includes("Ruocchio")) {
+        return new Response(SEARCH_EMPTY_HTML, { status: 200 });
+      }
+      return new Response(SEARCH_POETRY_NOISE_HTML, { status: 200 });
+    });
+
+    const results = await plugin.search(
+      makeQuery({
+        title: "Shadows Upon Time",
+        author: "Christopher Ruocchio",
+      }),
+      makeConfig(),
+      host,
+      new AbortController().signal,
+    );
+
+    assert.equal(calls.length, 2);
+    assert.deepEqual(results, []);
+  });
+
+  it("rescues author spelling/honorific mismatches on fallback while dropping unrelated books", async () => {
+    const crimeHost = makeHost((url) => {
+      if (url.includes("Dostoyevsky")) {
+        return new Response(SEARCH_EMPTY_HTML, { status: 200 });
+      }
+      return new Response(SEARCH_CRIME_FALLBACK_HTML, { status: 200 });
+    });
+
+    const crimeResults = await plugin.search(
+      makeQuery({
+        title: "Crime and Punishment",
+        author: "Fyodor Dostoyevsky",
+      }),
+      makeConfig({ settings: { formats: "epub" } }),
+      crimeHost.host,
+      new AbortController().signal,
+    );
+    assert.deepEqual(
+      crimeResults.map((r) => r.bookTitle),
+      ["Crime and Punishment"],
+    );
+
+    const sherlockHost = makeHost((url) => {
+      if (url.includes("Sir")) {
+        return new Response(SEARCH_EMPTY_HTML, { status: 200 });
+      }
+      return new Response(SEARCH_SHERLOCK_HTML, { status: 200 });
+    });
+
+    const sherlockResults = await plugin.search(
+      makeQuery({
+        title: "The Adventures of Sherlock Holmes",
+        author: "Sir Arthur Conan Doyle",
+      }),
+      makeConfig({ settings: { formats: "epub" } }),
+      sherlockHost.host,
+      new AbortController().signal,
+    );
+    assert.deepEqual(
+      sherlockResults.map((r) => r.bookTitle),
+      ["The Adventures of Sherlock Holmes"],
+    );
+  });
+
+  it("keeps same-author omnibus collections on primary search but rejects unrelated authors", async () => {
+    const poeHost = makeHost(
+      () => new Response(SEARCH_POE_OMNIBUS_HTML, { status: 200 }),
+    );
+    const poeResults = await plugin.search(
+      makeQuery({ title: "The Raven", author: "Edgar Allan Poe" }),
+      makeConfig({ settings: { formats: "epub" } }),
+      poeHost.host,
+      new AbortController().signal,
+    );
+    assert.deepEqual(
+      poeResults.map((r) => r.title),
+      ["Poetry — Edgar Allan Poe · Standard Ebooks (EPUB)"],
+    );
+
+    const wrongAuthorHost = makeHost(
+      () =>
+        new Response(
+          `<ol class="ebooks-list grid"><li typeof="schema:Book" about="/ebooks/edgar-lee-masters/spoon-river-anthology"><p><a href="/ebooks/edgar-lee-masters/spoon-river-anthology" property="schema:url"><span property="schema:name">Spoon River Anthology</span></a></p><p class="author"><span property="schema:name">Edgar Lee Masters</span></p></li></ol>`,
+          { status: 200 },
+        ),
+    );
+    const daisyResults = await plugin.search(
+      makeQuery({ title: "Daisy Miller", author: "Henry James" }),
+      makeConfig({ settings: { formats: "epub" } }),
+      wrongAuthorHost.host,
+      new AbortController().signal,
+    );
+    assert.deepEqual(daisyResults, []);
   });
 
   it("rejects unsupported media kinds and invalid format settings", async () => {
@@ -544,5 +727,197 @@ describe("Standard Ebooks plugin", () => {
     );
     assert.equal(badConfigResult.success, false);
     assert.match(badConfigResult.error ?? "", /https/i);
+  });
+});
+
+describe("Standard Ebooks relevance matcher", () => {
+  const entry = (
+    title: string,
+    authors: string[],
+    path = "/ebooks/author/book",
+    qualifier?: string,
+  ) => ({
+    path,
+    title,
+    author: authors.length > 0 ? authors.join(", ") : undefined,
+    authors,
+    qualifier,
+  });
+
+  it("matches author variations while rejecting unrelated authors and same-surname collisions", () => {
+    assert.equal(
+      matchesAuthor(
+        "S. Baring Gould",
+        entry("Mehalah", ["Sabine Baring-Gould"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Baring-Gould, Sabine",
+        entry("Mehalah", ["Sabine Baring-Gould"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Sir Arthur Conan Doyle",
+        entry("The Adventures of Sherlock Holmes", ["Arthur Conan Doyle"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Fyodor Dostoyevsky",
+        entry("Crime and Punishment", ["Fyodor Dostoevsky"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "F. M. Dostoevsky",
+        entry("The Brothers Karamazov", ["Fyodor Dostoevsky"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor("Lev Tolstoy", entry("War and Peace", ["Leo Tolstoy"])),
+      true,
+    );
+    assert.equal(
+      matchesAuthor("H.G. Wells", entry("The Time Machine", ["H. G. Wells"])),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Miguel de Cervantes",
+        entry("Don Quixote", ["Miguel de Cervantes Saavedra"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor("Dante", entry("The Divine Comedy", ["Dante Alighieri"])),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Charlotte Bronte",
+        entry("Jane Eyre", ["Charlotte Brontë"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Karl Marx",
+        entry("The Communist Manifesto", ["Karl Marx", "Friedrich Engels"]),
+      ),
+      true,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Anonymous",
+        entry(
+          "Beowulf",
+          [],
+          "/ebooks/anonymous/beowulf/john-lesslie-hall",
+          "John Lesslie Hall",
+        ),
+      ),
+      true,
+    );
+
+    // Rejections
+    assert.equal(
+      matchesAuthor("Christopher Ruocchio", entry("Poetry", ["John Donne"])),
+      false,
+    );
+    assert.equal(
+      matchesAuthor(
+        "Henry James",
+        entry("Spoon River Anthology", ["Edgar Lee Masters"]),
+      ),
+      false,
+    );
+    assert.equal(
+      matchesAuthor("Stephen King", entry("Some Book", ["Charles King"])),
+      false,
+    );
+    assert.equal(
+      matchesAuthor("John Scalzi", entry("Poetry", ["John Donne"])),
+      false,
+    );
+  });
+
+  it("matches title variants while rejecting unrelated works and sibling books", () => {
+    assert.equal(matchesTitle("Moby-Dick", "Moby Dick"), true);
+    assert.equal(
+      matchesTitle("Frankenstein; or, The Modern Prometheus", "Frankenstein"),
+      true,
+    );
+    assert.equal(
+      matchesTitle("Alice in Wonderland", "Alice’s Adventures in Wonderland"),
+      true,
+    );
+    assert.equal(
+      matchesTitle(
+        "The Life and Adventures of Robinson Crusoe",
+        "Robinson Crusoe",
+      ),
+      true,
+    );
+    assert.equal(matchesTitle("Odyssey", "The Odyssey"), true);
+
+    // Rejections
+    assert.equal(matchesTitle("Shadows Upon Time", "Poetry"), false);
+    assert.equal(
+      matchesTitle("The Midnight Library", "Midnight’s Children"),
+      false,
+    );
+    assert.equal(matchesTitle("The Stand", "A Man Could Stand Up—"), false);
+    assert.equal(
+      matchesTitle(
+        "The Adventures of Sherlock Holmes",
+        "The Casebook of Sherlock Holmes",
+      ),
+      false,
+    );
+    assert.equal(
+      matchesTitle("Ulysses", "Personal Memoirs of Ulysses S. Grant"),
+      false,
+    );
+    assert.equal(
+      matchesTitle("The Way of Kings", "The Lord of the Rings"),
+      false,
+    );
+  });
+
+  it("only allows omnibus matches on primary searches with a matching author", () => {
+    const poePoetry = entry("Poetry", ["Edgar Allan Poe"]);
+    const donnePoetry = entry("Poetry", ["John Donne"]);
+
+    assert.deepEqual(
+      filterMatchingEntries(
+        [poePoetry, donnePoetry],
+        { title: "The Raven", author: "Edgar Allan Poe" },
+        { allowOmnibus: true },
+      ),
+      [poePoetry],
+    );
+    assert.deepEqual(
+      filterMatchingEntries(
+        [poePoetry, donnePoetry],
+        { title: "The Raven", author: "Edgar Allan Poe" },
+        { allowOmnibus: false },
+      ),
+      [],
+    );
+    assert.deepEqual(
+      filterMatchingEntries(
+        [donnePoetry],
+        { title: "Shadows Upon Time", author: null },
+        { allowOmnibus: true },
+      ),
+      [],
+    );
   });
 });

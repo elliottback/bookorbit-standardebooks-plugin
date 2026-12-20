@@ -6,6 +6,7 @@ import type {
   PluginReleaseQuery,
   PluginTestResult,
 } from "../vendor/bookorbit-plugin-api.js";
+import { filterMatchingEntries, stripParentheticals } from "./matcher.js";
 import {
   parseBookDownloadUrl,
   parseMetaRefreshUrl,
@@ -126,9 +127,12 @@ function toCandidates(
       const titleBase = entry.qualifier
         ? `${entry.title} (${entry.qualifier})`
         : entry.title;
+      const displayTitle = entry.author
+        ? `${titleBase} — ${entry.author}`
+        : titleBase;
       candidates.push({
         guid: encodeReleaseGuid({ path: entry.path, variant }),
-        title: `${titleBase} · Standard Ebooks (${spec.label})`,
+        title: `${displayTitle} · Standard Ebooks (${spec.label})`,
         bookTitle: entry.title,
         author: entry.author,
         format: spec.bookOrbitFormat,
@@ -170,10 +174,14 @@ export async function searchCatalog(
     host,
     signal,
   );
-  let entries = parseSearchHtml(primaryHtml, origin);
+  const rawPrimaryEntries = parseSearchHtml(primaryHtml, origin);
+  let entries = filterMatchingEntries(rawPrimaryEntries, query, {
+    allowOmnibus: true,
+  });
 
-  // Fall back to bare title if "title + author" had no hits (e.g. author initials/formatting mismatch).
-  const fallbackTitle = query.title.trim();
+  // Fall back to bare title if "title + author" had no matching hits (e.g. author initials,
+  // honorifics, or transliteration mismatch), while still verifying both author and title.
+  const fallbackTitle = stripParentheticals(query.title);
   if (
     entries.length === 0 &&
     fallbackTitle &&
@@ -184,12 +192,15 @@ export async function searchCatalog(
       host,
       signal,
     );
-    entries = parseSearchHtml(fallbackHtml, origin);
+    const rawFallbackEntries = parseSearchHtml(fallbackHtml, origin);
+    entries = filterMatchingEntries(rawFallbackEntries, query, {
+      allowOmnibus: false,
+    });
   }
 
   const candidates = toCandidates(entries, formats, query.limit);
   host.logger.log(
-    `standard-ebooks: ${entries.length} book(s) -> ${candidates.length} release(s) for "${primaryTerm}".`,
+    `standard-ebooks: ${entries.length} matched book(s) -> ${candidates.length} release(s) for "${primaryTerm}".`,
   );
   return candidates;
 }

@@ -1,6 +1,6 @@
 {
   "name": "bookorbit-standardebooks-plugin",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "BookOrbit indexer plugin for Standard Ebooks (standardebooks.org)",
   "license": "Unlicense",
   "packageManager": "pnpm@12.30.1",
