@@ -1,0 +1,29 @@
+{
+  "name": "bookorbit-standardebooks-plugin",
+  "version": "0.1.0",
+  "description": "BookOrbit indexer plugin for Standard Ebooks (standardebooks.org)",
+  "license": "Unlicense",
+  "packageManager": "pnpm@12.11.2",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "knip",
+    "test": "tsx --test test/*.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.25.0",
+    "knip": "^5.50.0",
+    "prettier": "^3.5.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0"
+  }
+}
