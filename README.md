@@ -34,3 +34,7 @@ pnpm check
 ## License
 
 Public domain ([The Unlicense](LICENSE)). Standard Ebooks editions are dedicated to the public domain under CC0 1.0 (US public domain; check local copyright laws outside the US).
+
+## AI Disclosure
+
+This is entirely vibe-coded.
