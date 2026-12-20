@@ -1,4 +1,5 @@
 import packageInfo from "../package.json" with { type: "json" };
+import releaseConfig from "../release.json" with { type: "json" };
 import type { IndexerPlugin } from "../vendor/bookorbit-plugin-api.js";
 import { resolveReleaseFile, searchCatalog, testConnection } from "./client.js";
 import { DEFAULT_BASE_URL, DEFAULT_FORMATS, FORMAT_OPTIONS } from "./types.js";
@@ -6,8 +7,12 @@ import { DEFAULT_BASE_URL, DEFAULT_FORMATS, FORMAT_OPTIONS } from "./types.js";
 const plugin: IndexerPlugin = {
   apiVersion: 1,
   version: packageInfo.version,
-  type: "standard-ebooks",
+  type: releaseConfig.type,
   label: "Standard Ebooks",
+  update: {
+    manifestUrl: `https://github.com/${releaseConfig.repository}/releases/latest/download/${releaseConfig.type}.json`,
+    ed25519PublicKey: releaseConfig.publicKey,
+  },
   requiresCredential: false,
   credentialKind: null,
   mediaKinds: ["ebook"],

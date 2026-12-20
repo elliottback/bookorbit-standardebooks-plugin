@@ -19,6 +19,7 @@ await build({
 });
 
 const packageInfo = JSON.parse(await readFile("package.json", "utf8"));
+const releaseConfig = JSON.parse(await readFile("release.json", "utf8"));
 const bytes = (await readFile("dist/index.mjs")).byteLength;
 assert(
   bytes <= MAX_PLUGIN_BYTES,
@@ -32,6 +33,7 @@ const { default: plugin } = await import(pathToFileURL(process.argv[1]).href);
 process.stdout.write(JSON.stringify({
   apiVersion: plugin.apiVersion,
   version: plugin.version,
+  update: plugin.update,
   type: plugin.type,
   label: plugin.label,
   requiresCredential: plugin.requiresCredential,
@@ -62,6 +64,7 @@ const { stdout } = await promisify(execFile)(
 const plugin = JSON.parse(stdout);
 assert.equal(plugin.apiVersion, 1);
 assert.equal(plugin.version, packageInfo.version);
+assert.equal(plugin.type, releaseConfig.type);
 assert.match(plugin.type, /^[a-z0-9][a-z0-9-]{0,29}$/);
 assert(
   typeof plugin.label === "string" && plugin.label.trim() !== "",
@@ -82,6 +85,13 @@ assert(
   !plugin.hasFetchTorrentFile,
   "Direct-file plugins must not also declare fetchTorrentFile",
 );
+assert(
+  plugin.update && typeof plugin.update === "object",
+  "Missing update channel",
+);
+assert.equal(plugin.update.ed25519PublicKey, releaseConfig.publicKey);
+assert.match(plugin.update.ed25519PublicKey, /^[A-Za-z0-9_-]{43}$/);
+assert.equal(new URL(plugin.update.manifestUrl).protocol, "https:");
 
 await writeFile("dist/plugin.json", JSON.stringify(plugin, null, 2) + "\n");
 console.log(

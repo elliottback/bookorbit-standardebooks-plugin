@@ -17,10 +17,15 @@ Standalone [BookOrbit](https://github.com/bookorbit/bookorbit) indexer plugin fo
 
 1. Download `index.mjs` from the [latest GitHub Release](https://github.com/elliottback/bookorbit-standardebooks-plugin/releases/latest) (or build locally with `pnpm check`).
 2. In BookOrbit, open **Settings → Server → Requests → Install a plugin** and upload `index.mjs`.
-3. Add a new indexer of type **Standard Ebooks**:
+3. Enable **Install signed updates automatically** on the installed plugin so BookOrbit verifies and applies future `vX.Y.Z` releases signed by this repository's Ed25519 key.
+4. Add a new indexer of type **Standard Ebooks**:
    - **Base URL:** `https://standardebooks.org` (default)
    - **Preferred formats:** pick any subset and order of `epub`, `kepub`, `azw3`, `advanced-epub` (default: `epub,kepub`)
-4. Click **Test** to verify connectivity.
+5. Click **Test** to verify connectivity.
+
+## Releasing Updates
+
+Bump `version` in `package.json` and push to `main`. GitHub Actions runs `pnpm check`, signs `dist/index.mjs` with the repository's `PLUGIN_SIGNING_KEY` secret, and publishes `v<version>` with `index.mjs`, `standard-ebooks.json`, and `SHA256SUMS`.
 
 ## Development
 
